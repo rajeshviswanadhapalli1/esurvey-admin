@@ -29,26 +29,21 @@ type Restore =
   | { kind: "disabled"; message: string }
   | { kind: "unavailable"; message: string; code?: string };
 
-const SESSION_HINT = "esurvey-session-hint";
-
 let accessToken: string | null = null;
 let accessUntil = 0;
 let refreshing: Promise<Restore> | null = null;
 const sessionListeners = new Set<() => void>();
 
-function markSession() {
-  localStorage.setItem(SESSION_HINT, "1");
-}
-
-function clearSessionHint() {
-  localStorage.removeItem(SESSION_HINT);
-}
-
-function hasStoredSession() {
-  try {
-    return localStorage.getItem(SESSION_HINT) === "1";
-  } catch {
-    return false;
+async function saveRefresh(refreshToken: string) {
+  const response = await fetch("/api/auth/remember", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new ApiClientError(response.status, "INVALID_TOKEN", "Could not keep this sign-in on this browser.");
   }
 }
 
@@ -68,11 +63,6 @@ export function rememberSession(data: { accessToken?: unknown; expiresIn?: unkno
 export function forgetSession() {
   accessToken = null;
   accessUntil = 0;
-  try {
-    clearSessionHint();
-  } catch {
-    // Storage can be blocked in a private window.
-  }
 }
 
 function endSession() {
@@ -95,14 +85,12 @@ function roleOf(data: Record<string, unknown> | undefined) {
 }
 
 async function restoreOnce(): Promise<Restore> {
-  if (!hasStoredSession()) return { kind: "anonymous" };
   let response: Response;
   try {
-    response = await fetch(apiUrl("auth/refresh"), {
+    response = await fetch("/api/auth/session", {
       method: "POST",
-      credentials: "include",
+      credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: "{}",
       cache: "no-store",
     });
   } catch {
@@ -122,12 +110,7 @@ async function restoreOnce(): Promise<Restore> {
   }
   if (roleOf(json.data) !== "admin") {
     forgetSession();
-    await fetch(apiUrl("auth/logout"), {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: "{}",
-    }).catch(() => undefined);
+    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", cache: "no-store" }).catch(() => undefined);
     return { kind: "disabled", message: "This panel is only for admin accounts." };
   }
   rememberSession(json.data);
@@ -167,20 +150,18 @@ export async function login(email: string, password: string) {
     }).catch(() => undefined);
     throw new ApiClientError(403, "FORBIDDEN", "This panel is only for admin accounts.");
   }
+  const refreshToken = typeof json.data.refreshToken === "string" ? json.data.refreshToken : "";
+  if (!refreshToken) {
+    throw new ApiClientError(response.status, "INVALID_TOKEN", "Sign in did not return a session.");
+  }
+  await saveRefresh(refreshToken);
   rememberSession(json.data);
-  markSession();
   return json.data.user as AdminUser;
 }
 
 export async function logout() {
   try {
-    await fetch(apiUrl("auth/logout"), {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: "{}",
-      cache: "no-store",
-    });
+    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", cache: "no-store" });
   } finally {
     forgetSession();
   }
@@ -208,7 +189,9 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
     credentials: "include",
     cache: "no-store",
   });
-  const json = (await readJson(response)) as Envelope<T> & { data?: { accessToken?: unknown; expiresIn?: unknown; loggedOut?: boolean } };
+  const json = (await readJson(response)) as Envelope<T> & {
+    data?: { accessToken?: unknown; expiresIn?: unknown; refreshToken?: unknown; loggedOut?: boolean };
+  };
 
   if (response.status === 401 && json.code === "TOKEN_EXPIRED" && retry) {
     accessToken = null;
@@ -219,6 +202,9 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   }
   if (json.data && typeof json.data === "object" && !Array.isArray(json.data)) {
     if ("accessToken" in json.data) rememberSession(json.data);
+    if (typeof json.data.refreshToken === "string") {
+      await saveRefresh(json.data.refreshToken).catch(() => undefined);
+    }
     if (json.data.loggedOut) endSession();
   }
   if (!response.ok || json.success === false) {

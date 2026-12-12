@@ -143,7 +143,7 @@ async function loadPolls() {
 }
 
 export function PollProvider({ children }: { children: ReactNode }) {
-  const [gate, setGate] = useState<Gate>("anonymous");
+  const [gate, setGate] = useState<Gate>("checking");
   const [gateMessage, setGateMessage] = useState("");
   const [user, setUser] = useState<AdminUser | null>(null);
   const [polls, setPolls] = useState<Poll[]>([]);
