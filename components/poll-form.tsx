@@ -8,7 +8,6 @@ import { usePolls } from "@/components/poll-provider";
 import { usePollClock } from "@/components/use-now";
 import { chipFor, StatusPill } from "@/components/ui";
 import { ApiClientError } from "@/lib/browser-api";
-import { keepScript, languageHint, languageOf, matchesLanguage, POLL_LANGUAGES, type PollLanguage } from "@/lib/language";
 import {
   defaultWindow,
   formatDuration,
@@ -27,7 +26,6 @@ export function PollForm() {
   const router = useRouter();
   const { createPoll, prefs, categories } = usePolls();
   const clock = usePollClock();
-  const [language, setLanguage] = useState<PollLanguage>("en");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -44,7 +42,6 @@ export function PollForm() {
   }
   if (!categoryId && categories[0]) setCategoryId(categories[0].id);
   const categoryName = categories.find((item) => item.id === categoryId)?.name ?? "Poll";
-  const selectedLanguage = languageOf(language);
 
   const startsAt = locked?.startsAt ?? "";
   const endsAt = locked?.endsAt ?? "";
@@ -55,32 +52,6 @@ export function PollForm() {
   const length = !Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs > startMs ? formatDuration(endMs - startMs) : null;
   const summary = clock !== null && !windowError && startsAt && endsAt ? windowSummary(new Date(startsAt).toISOString(), new Date(endsAt).toISOString(), clock) : null;
   const progress = clock !== null && summary ? windowProgress(new Date(startsAt).toISOString(), new Date(endsAt).toISOString(), clock) : 0;
-
-  function chooseLanguage(next: PollLanguage) {
-    setLanguage(next);
-    setTitle((value) => keepScript(value, next));
-    setDescription((value) => keepScript(value, next));
-    setOptions((current) => current.map((option) => ({ ...option, label: keepScript(option.label, next) })));
-    setError(null);
-  }
-
-  function writeTitle(value: string) {
-    const next = keepScript(value, language);
-    setTitle(next);
-    if (next !== value) setError(languageHint(language));
-  }
-
-  function writeDescription(value: string) {
-    const next = keepScript(value, language);
-    setDescription(next);
-    if (next !== value) setError(languageHint(language));
-  }
-
-  function writeChoice(key: string, value: string) {
-    const next = keepScript(value, language);
-    setOptions((current) => current.map((item) => (item.key === key ? { ...item, label: next } : item)));
-    if (next !== value) setError(languageHint(language));
-  }
 
   function applyPreset(days: number) {
     const start = startsAt ? new Date(startsAt) : new Date();
@@ -98,11 +69,6 @@ export function PollForm() {
     const labels = options.map((option) => option.label.trim()).filter(Boolean);
     if (title.trim().length < 5) {
       setError("Write a poll question of at least 5 characters.");
-      return;
-    }
-    const texts = [title, description, ...labels];
-    if (texts.some((value) => value.trim() && !matchesLanguage(value, language))) {
-      setError(languageHint(language));
       return;
     }
     if (!categoryId) {
@@ -129,7 +95,6 @@ export function PollForm() {
       const poll = await createPoll({
         title,
         description,
-        language,
         categoryId,
         options: labels,
         startsAt,
@@ -160,43 +125,22 @@ export function PollForm() {
         )}
 
         <section className="rounded-[24px] bg-white p-5 ring-1 ring-slate-100">
-          <p className="text-sm font-semibold text-slate-800">Language</p>
-          <p className="mt-1 text-sm text-slate-500">{languageHint(language)}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {POLL_LANGUAGES.map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => chooseLanguage(item.code)}
-                className={`rounded-2xl px-4 py-2 text-left ${
-                  language === item.code ? "bg-[#16357a] text-white" : "bg-slate-50 text-slate-700 ring-1 ring-slate-200"
-                }`}
-              >
-                <span className="block text-sm font-semibold">{item.native}</span>
-                <span className={`block text-xs ${language === item.code ? "text-blue-100" : "text-slate-400"}`}>
-                  {item.name} · {item.script}
-                </span>
-              </button>
-            ))}
-          </div>
-          <label className="mt-5 block text-sm font-semibold text-slate-800">
+          <label className="block text-sm font-semibold text-slate-800">
             Poll question
             <input
-              lang={language}
               value={title}
-              onChange={(event) => writeTitle(event.target.value)}
-              placeholder={language === "te" ? "ప్రశ్నను తెలుగులో రాయండి" : language === "hi" ? "सवाल हिन्दी में लिखें" : "What should people decide?"}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="What should people decide?"
               className="mt-2 h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm font-medium outline-none focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/15"
             />
           </label>
           <label className="mt-4 block text-sm font-semibold text-slate-800">
             Description
             <textarea
-              lang={language}
               value={description}
-              onChange={(event) => writeDescription(event.target.value)}
+              onChange={(event) => setDescription(event.target.value)}
               rows={3}
-              placeholder={language === "te" ? "ఓటర్లకు తెలుగులో వివరణ" : language === "hi" ? "वोटरों के लिए हिन्दी में विवरण" : "Optional context for voters"}
+              placeholder="Optional context for voters"
               className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/15"
             />
           </label>
@@ -233,10 +177,13 @@ export function PollForm() {
             {options.map((option, index) => (
               <div key={option.key} className="flex gap-2">
                 <input
-                  lang={language}
                   value={option.label}
-                  onChange={(event) => writeChoice(option.key, event.target.value)}
-                  placeholder={language === "te" ? `ఎంపిక ${index + 1}` : language === "hi" ? `विकल्प ${index + 1}` : `Choice ${index + 1}`}
+                  onChange={(event) =>
+                    setOptions((current) =>
+                      current.map((item) => (item.key === option.key ? { ...item, label: event.target.value } : item)),
+                    )
+                  }
+                  placeholder={`Choice ${index + 1}`}
                   className="h-12 flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/15"
                 />
                 <button
@@ -343,9 +290,7 @@ export function PollForm() {
         <div className="mx-auto w-full max-w-[340px] rounded-[40px] bg-slate-950 p-3 shadow-2xl">
           <div className="overflow-hidden rounded-[30px] bg-[#f3f6ff]">
             <div className="bg-gradient-to-br from-[#3b82f6] to-[#4f46e5] px-5 pb-12 pt-6 text-white">
-              <p className="text-xs font-semibold text-white/80">
-                {categoryName} · {selectedLanguage.native}
-              </p>
+              <p className="text-xs font-semibold text-white/80">{categoryName} Poll</p>
               <p className="mt-4 text-lg font-extrabold leading-6">{title.trim() || "Your question appears here"}</p>
             </div>
             <div className="-mt-6 space-y-2 px-4 pb-5">
