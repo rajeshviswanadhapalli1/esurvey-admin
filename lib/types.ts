@@ -27,6 +27,7 @@ export type Poll = {
   id: string;
   title: string;
   description: string;
+  language: "en" | "hi" | "te";
   category: string;
   categoryId: string;
   options: PollOption[];

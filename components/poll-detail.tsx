@@ -8,6 +8,7 @@ import { usePolls } from "@/components/poll-provider";
 import { usePollClock } from "@/components/use-now";
 import { CategoryThumb, chipFor, StatusPill, When } from "@/components/ui";
 import { ApiClientError } from "@/lib/browser-api";
+import { languageOf } from "@/lib/language";
 import {
   formatWhen,
   grouped,
@@ -87,10 +88,17 @@ export function PollDetail() {
         <div className="flex items-start gap-4">
           <CategoryThumb category={poll.category} className="h-14 w-14" />
           <div>
-            <p className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${chipFor(poll.category)}`}>
-              {poll.category}
-            </p>
-            <h1 className="mt-2 max-w-3xl text-[26px] font-extrabold tracking-tight text-slate-900">{poll.title}</h1>
+            <div className="flex flex-wrap gap-2">
+              <p className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${chipFor(poll.category)}`}>
+                {poll.category}
+              </p>
+              <p className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                {languageOf(poll.language).native} · {languageOf(poll.language).script}
+              </p>
+            </div>
+            <h1 lang={poll.language} className="mt-2 max-w-3xl text-[26px] font-extrabold tracking-tight text-slate-900">
+              {poll.title}
+            </h1>
             {poll.description && <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">{poll.description}</p>}
           </div>
         </div>

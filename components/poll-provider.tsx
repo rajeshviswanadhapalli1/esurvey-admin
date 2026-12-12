@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiClientError, login, logout, onSessionEnd, restoreSession } from "@/lib/browser-api";
+import { isPollLanguage } from "@/lib/language";
 import type { AdminUser, AppSettings, NoticeItem, Poll, PollCategory, PollStatus } from "@/lib/types";
 
 const PREFS_KEY = "esurvey-ui-v1";
@@ -31,6 +32,7 @@ type Workspace = {
   createPoll: (draft: {
     title: string;
     description: string;
+    language: "en" | "hi" | "te";
     categoryId: string;
     options: string[];
     startsAt: string;
@@ -99,6 +101,7 @@ function asPoll(raw: unknown): Poll | null {
     id: String(poll.id),
     title: poll.title,
     description: typeof poll.description === "string" ? poll.description : "",
+    language: isPollLanguage(poll.language) ? poll.language : "en",
     category,
     categoryId,
     options,
@@ -283,6 +286,7 @@ export function PollProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({
             title: draft.title.trim(),
             description: draft.description.trim(),
+            language: draft.language,
             categoryId: draft.categoryId,
             startsAt: new Date(draft.startsAt).toISOString(),
             endsAt: new Date(draft.endsAt).toISOString(),
